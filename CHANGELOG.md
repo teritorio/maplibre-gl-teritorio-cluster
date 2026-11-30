@@ -18,4 +18,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: The default `getFeatureId` implementation no longer parses `properties.metadata` as JSON
   - Previously: ID resolution followed `feature.id` > `properties.metadata.id` (with JSON parsing) > `properties.id`
   - Now: ID resolution follows `feature.id` > `properties.id`
-  - Consumers relying on `properties.metadata.id` (whether Vido or any other provider using this convention) must provide a custom `getFeatureId` callback```
+  - Consumers relying on `properties.metadata.id` must provide a custom `getFeatureId` callback
