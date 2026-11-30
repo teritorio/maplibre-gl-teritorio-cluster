@@ -18,11 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: The default `getFeatureId` implementation no longer parses `properties.metadata` as JSON
   - Previously: ID resolution followed `feature.id` > `properties.metadata.id` (with JSON parsing) > `properties.id`
   - Now: ID resolution follows `feature.id` > `properties.id`
-  - Consumers relying on `properties.metadata.id` (e.g., Vido) must provide a custom `getFeatureId` callback
+  - Consumers relying on `properties.metadata.id` (whether Vido or any other provider using this convention) must provide a custom `getFeatureId` callback
 
 ### Migration Guide
 
-If your features use `properties.metadata.id` (common in Vido), provide a custom `getFeatureId` option:
+If your features use `properties.metadata.id` (common in Vido and other providers using this convention), provide a custom `getFeatureId` option:
 
 ```ts
 const cluster = new TeritorioCluster('layer', 'source', {
@@ -36,7 +36,9 @@ const cluster = new TeritorioCluster('layer', 'source', {
         metadata = undefined
       }
     }
-    return (metadata?.id ?? feature.properties?.id ?? feature.id).toString()
+    const id = metadata?.id ?? feature.properties?.id ?? feature.id
+    if (id == null) throw new Error('Feature is missing an "id".')
+    return id.toString()
   }
 })
 ```
