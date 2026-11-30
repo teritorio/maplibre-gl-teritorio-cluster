@@ -37,14 +37,16 @@ export function isClusterFeature(feature: GeoJSONFeature): boolean {
  * // Using the default:
  * const cluster = new TeritorioCluster('layer', 'source')
  *
- * // Custom implementation for Vido-style metadata parsing:
+ * // Custom implementation for Vido-style metadata parsing (or any provider using properties.metadata.id):
  * const cluster = new TeritorioCluster('layer', 'source', {
  *   getFeatureId: (feature) => {
  *     let metadata = feature.properties.metadata
  *     if (typeof metadata === 'string') {
  *       try { metadata = JSON.parse(metadata) } catch { metadata = undefined }
  *     }
- *     return (metadata?.id ?? feature.properties?.id ?? feature.id).toString()
+ *     const id = metadata?.id ?? feature.properties?.id ?? feature.id
+ *     if (id == null) throw new Error('Feature is missing an "id".')
+ *     return id.toString()
  *   }
  * })
  */

@@ -1,7 +1,7 @@
 {
   "name": "@teritorio/maplibre-gl-teritorio-cluster",
   "type": "module",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "packageManager": "yarn@4.5.0",
   "description": "Allow visualization and interaction with all markers, even when superposed. Can display and interact with small cluster without the need to zoom or uncluster.",
   "author": "Teritorio",
@@ -40,7 +40,7 @@
     "test": "vitest"
   },
   "peerDependencies": {
-    "maplibre-gl": "^5.4.0"
+    "maplibre-gl": "^5.4.0 || ^6.0.0"
   },
   "dependencies": {
     "@turf/bbox": "^7.4.0",
