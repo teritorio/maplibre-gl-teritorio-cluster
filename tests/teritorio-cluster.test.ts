@@ -1,44 +1,11 @@
-import type { GeoJSONFeature } from 'maplibre-gl'
+import type { GeoJSONFeature, Map as MapGL } from 'maplibre-gl'
 import * as maplibre from 'maplibre-gl'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeritorioCluster } from '../src/index'
+import { createMockMap, makeClusterFeature, makeFeature, makeMapFeature } from './mocks/helpers'
+import { MockGeoJSONSource } from './mocks/maplibre-gl.mock'
 
-describe('teritorio cluster class implementation', () => {
-  it('should call onAdd when map.addLayer is used', () => {
-    const map = new maplibre.Map({ container: 'map' })
-
-    map.on('load', () => {
-      map.addSource('earthquakes', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: [],
-        },
-        cluster: true,
-        clusterRadius: 80,
-        clusterMaxZoom: 22,
-        maxzoom: 24,
-      })
-
-      const teritorioLayer = new TeritorioCluster(
-        'layerId',
-        'sourceId',
-        {
-          clusterRender: vi.fn(),
-          markerRender: vi.fn(),
-          unfoldedClusterRender: vi.fn(),
-          pinMarkerRender: vi.fn(),
-        },
-      )
-      const onAddSpy = vi.spyOn(teritorioLayer, 'onAdd')
-
-      map.addLayer(teritorioLayer)
-
-      expect(onAddSpy).toHaveBeenCalledOnce()
-      expect(onAddSpy).toHaveBeenCalledWith(map)
-    })
-  })
-
+describe('teritorioCluster initialization', () => {
   it('should initialize with default values', () => {
     const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
     const opts = (teritorioCluster as any).opts
@@ -103,6 +70,168 @@ describe('teritorio cluster class implementation', () => {
   })
 })
 
+describe('onAdd', () => {
+  it('should store map ref, register listeners, and call setSource', () => {
+    const mockSource = new MockGeoJSONSource()
+    const mockMap = createMockMap({ source: mockSource })
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // Stores map reference
+    expect((teritorioCluster as any).map).toBe(mockMap)
+
+    // Stores source reference
+    expect((teritorioCluster as any).source).toBe(mockSource)
+
+    // Registers sourcedata listener
+    expect(mockMap.on).toHaveBeenCalledWith('sourcedata', expect.any(Function))
+
+    // Registers moveend listener
+    expect(mockMap.on).toHaveBeenCalledWith('moveend', expect.any(Function))
+
+    // Registers zoom listener
+    expect(mockMap.on).toHaveBeenCalledWith('zoom', expect.any(Function))
+
+    // Calls addLayer for the hidden circle layer
+    expect(mockMap.addLayer).toHaveBeenCalledWith({
+      id: 'layerId-hidden',
+      type: 'circle',
+      source: 'sourceId',
+      paint: {
+        'circle-color': 'transparent',
+      },
+    })
+  })
+
+  it('should throw if source does not exist', () => {
+    const mockMap = createMockMap()
+    mockMap.getSource = vi.fn(() => null)
+
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+
+    expect(() => teritorioCluster.onAdd(mockMap as unknown as MapGL))
+      .toThrow('Source sourceId is missing.')
+  })
+
+  it('should throw if source is not type geojson', () => {
+    const mockMap = createMockMap()
+    mockMap.getSource = vi.fn(() => ({ type: 'vector' }))
+
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+
+    expect(() => teritorioCluster.onAdd(mockMap as unknown as MapGL))
+      .toThrow('Source sourceId is not a GeoJSON.')
+  })
+})
+
+describe('onRemove', () => {
+  let mockMap: ReturnType<typeof createMockMap>
+  let teritorioCluster: TeritorioCluster
+
+  beforeEach(() => {
+    mockMap = createMockMap()
+    teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+  })
+
+  it('should unregister listeners and remove markers', () => {
+    // Add a marker to markersOnScreen
+    const mockMarker = new maplibre.Marker()
+    ;(teritorioCluster as any).markersOnScreen.set('marker-1', mockMarker)
+
+    teritorioCluster.onRemove()
+
+    // Unregisters sourcedata listener
+    expect(mockMap.off).toHaveBeenCalledWith('sourcedata', expect.any(Function))
+
+    // Unregisters moveend listener
+    expect(mockMap.off).toHaveBeenCalledWith('moveend', expect.any(Function))
+
+    // Unregisters zoom listener
+    expect(mockMap.off).toHaveBeenCalledWith('zoom', expect.any(Function))
+
+    // Removes all screen markers
+    expect(mockMarker.remove).toHaveBeenCalled()
+
+    // Removes hidden layer
+    expect(mockMap.removeLayer).toHaveBeenCalledWith('layerId-hidden')
+
+    // Clears internal state
+    expect((teritorioCluster as any).map).toBeNull()
+    expect((teritorioCluster as any).source).toBeNull()
+    expect((teritorioCluster as any).markersOnScreen.size).toBe(0)
+    expect((teritorioCluster as any).clusterLeaves.size).toBe(0)
+    expect((teritorioCluster as any).featuresMap.size).toBe(0)
+    expect((teritorioCluster as any).selectedFeatureId).toBeNull()
+    expect((teritorioCluster as any).pendingSelectedFeature).toBeNull()
+  })
+
+  it('should remove pin marker if present', () => {
+    const pinMarker = new maplibre.Marker()
+    ;(teritorioCluster as any).pinMarker = pinMarker
+
+    teritorioCluster.onRemove()
+
+    expect(pinMarker.remove).toHaveBeenCalled()
+    expect((teritorioCluster as any).pinMarker).toBeNull()
+  })
+
+  it('should be a no-op when map is null', () => {
+    // First removal
+    teritorioCluster.onRemove()
+    expect((teritorioCluster as any).map).toBeNull()
+
+    // Second removal should not throw
+    expect(() => teritorioCluster.onRemove()).not.toThrow()
+  })
+})
+
+describe('setBoundsOptions', () => {
+  it('should update fitBoundsOptions at runtime', () => {
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+
+    teritorioCluster.setBoundsOptions({ padding: 50, maxZoom: 15 })
+
+    expect((teritorioCluster as any).opts.fitBoundsOptions).toEqual({
+      padding: 50,
+      maxZoom: 15,
+    })
+  })
+})
+
+describe('resetSelectedFeature', () => {
+  it('should clear selected feature id and pending selection', () => {
+    const mockMap = createMockMap()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // Set up some selection state
+    ;(teritorioCluster as any).selectedFeatureId = 'some-id'
+    ;(teritorioCluster as any).pendingSelectedFeature = makeFeature({ id: 'pending' })
+    ;(teritorioCluster as any).pinMarker = new maplibre.Marker()
+
+    teritorioCluster.resetSelectedFeature()
+
+    expect((teritorioCluster as any).selectedFeatureId).toBeNull()
+    expect((teritorioCluster as any).pendingSelectedFeature).toBeNull()
+    expect((teritorioCluster as any).pinMarker).toBeNull()
+  })
+
+  it('should be a no-op when no selection exists', () => {
+    const mockMap = createMockMap()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // No selection, no pin marker
+    expect((teritorioCluster as any).selectedFeatureId).toBeNull()
+    expect((teritorioCluster as any).pinMarker).toBeNull()
+
+    // Should not throw
+    expect(() => teritorioCluster.resetSelectedFeature()).not.toThrow()
+  })
+})
+
 describe('render methods', () => {
   it('renderCluster should create element with correct id and call clusterRender callback', () => {
     const clusterRenderMock = vi.fn()
@@ -129,25 +258,9 @@ describe('render methods', () => {
     })
 
     const leaves = [
-      {
-        id: 'feat-1',
-        type: 'Feature',
-        geometry: {
-          type: 'Point',
-          coordinates: [0, 0],
-        },
-        properties: {},
-      },
-      {
-        id: 'feat-2',
-        type: 'Feature',
-        geometry: {
-          type: 'Point',
-          coordinates: [1, 1],
-        },
-        properties: {},
-      },
-    ] as any[]
+      makeMapFeature({ id: 'feat-1' }),
+      makeMapFeature({ id: 'feat-2' }),
+    ]
 
     const element = (teritorioCluster as any).renderUnfoldedCluster('cluster-456', leaves)
 
@@ -192,7 +305,10 @@ describe('render methods', () => {
 
 describe('featureClickHandler', () => {
   it('should dispatch feature-click CustomEvent with selected feature', () => {
+    const mockMap = createMockMap()
     const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
     const feature: GeoJSONFeature = {
       id: 'feat-click-1',
       type: 'Feature',
@@ -328,5 +444,214 @@ describe('getFeatureId option', () => {
 
     const match = (teritorioCluster as any).findFeature('vido-123')
     expect(match).toBe(feature)
+  })
+})
+
+describe('renderCustom integration', () => {
+  let mockMap: ReturnType<typeof createMockMap>
+  let mockSource: MockGeoJSONSource
+
+  beforeEach(() => {
+    mockSource = new MockGeoJSONSource()
+    mockMap = createMockMap({ source: mockSource })
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('should render cluster element when leaves > unfoldedClusterMaxLeaves', async () => {
+    const clusterFeature = makeClusterFeature(1, 10)
+    const leaves = Array.from({ length: 10 }, (_, i) => makeMapFeature({ id: `leaf-${i}` }))
+
+    mockMap.querySourceFeatures = vi.fn(() => [clusterFeature])
+    mockSource.getClusterLeaves = vi.fn().mockResolvedValue(leaves)
+
+    const clusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      clusterRender: clusterRenderMock,
+      unfoldedClusterMaxLeaves: 7,
+      clusterMinZoom: 0,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // Trigger renderCustom via onSourceData
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+
+    // Wait for async operations
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // Should have called clusterRender (collapsed cluster)
+    expect(clusterRenderMock).toHaveBeenCalled()
+  })
+
+  it('should render unfolded cluster when leaves <= unfoldedClusterMaxLeaves and zoom >= clusterMinZoom', async () => {
+    const clusterFeature = makeClusterFeature(1, 3)
+    const leaves = [
+      makeMapFeature({ id: 'leaf-1' }),
+      makeMapFeature({ id: 'leaf-2' }),
+      makeMapFeature({ id: 'leaf-3' }),
+    ]
+
+    mockMap.getZoom = vi.fn(() => 15) // Above clusterMinZoom
+    mockMap.querySourceFeatures = vi.fn(() => [clusterFeature])
+    mockSource.getClusterLeaves = vi.fn().mockResolvedValue(leaves)
+
+    const unfoldedClusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      unfoldedClusterRender: unfoldedClusterRenderMock,
+      unfoldedClusterMaxLeaves: 7,
+      clusterMinZoom: 10,
+      clusterMaxZoom: 17,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(unfoldedClusterRenderMock).toHaveBeenCalled()
+  })
+
+  it('should render unfolded cluster at clusterMaxZoom regardless of leaf count', async () => {
+    const clusterFeature = makeClusterFeature(1, 100) // Many leaves
+    const leaves = Array.from({ length: 100 }, (_, i) => makeMapFeature({ id: `leaf-${i}` }))
+
+    mockMap.getZoom = vi.fn(() => 17) // At clusterMaxZoom
+    mockMap.querySourceFeatures = vi.fn(() => [clusterFeature])
+    mockSource.getClusterLeaves = vi.fn().mockResolvedValue(leaves)
+
+    const unfoldedClusterRenderMock = vi.fn()
+    const clusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      unfoldedClusterRender: unfoldedClusterRenderMock,
+      clusterRender: clusterRenderMock,
+      unfoldedClusterMaxLeaves: 7,
+      clusterMinZoom: 0,
+      clusterMaxZoom: 17,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // At clusterMaxZoom, all clusters unfold regardless of leaf count
+    expect(unfoldedClusterRenderMock).toHaveBeenCalled()
+    expect(clusterRenderMock).not.toHaveBeenCalled()
+  })
+
+  it('should reuse existing markers on re-render (no duplicate creation)', async () => {
+    const feature = makeMapFeature({ id: 'feat-1' })
+    mockMap.querySourceFeatures = vi.fn(() => [feature])
+
+    const markerRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      markerRender: markerRenderMock,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // First render
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(markerRenderMock).toHaveBeenCalledOnce()
+
+    // Second render with same feature
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // Should not create a duplicate marker
+    expect(markerRenderMock).toHaveBeenCalledOnce()
+  })
+
+  it('should remove markers no longer in viewport', async () => {
+    const feature1 = makeMapFeature({ id: 'feat-1' })
+    const feature2 = makeMapFeature({ id: 'feat-2' })
+
+    mockMap.querySourceFeatures = vi.fn(() => [feature1, feature2])
+
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    // First render with both features
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect((teritorioCluster as any).markersOnScreen.size).toBe(2)
+
+    // Second render with only feature1
+    mockMap.querySourceFeatures = vi.fn(() => [feature1])
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // feature2 marker should be removed
+    expect((teritorioCluster as any).markersOnScreen.size).toBe(1)
+    expect((teritorioCluster as any).markersOnScreen.has('feat-1')).toBe(true)
+    expect((teritorioCluster as any).markersOnScreen.has('feat-2')).toBe(false)
+  })
+
+  it('should handle empty feature collection without errors', async () => {
+    mockMap.querySourceFeatures = vi.fn(() => [])
+
+    const markerRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      markerRender: markerRenderMock,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    const onSourceData = (teritorioCluster as any).onSourceData
+
+    // Should not throw
+    expect(() => onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })).not.toThrow()
+
+    // Wait for async operations
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // No markers created
+    expect(markerRenderMock).not.toHaveBeenCalled()
+    expect((teritorioCluster as any).markersOnScreen.size).toBe(0)
+  })
+
+  it('should respect zoom exactly at clusterMinZoom: clusters start unfolding', async () => {
+    const clusterFeature = makeClusterFeature(1, 3)
+    const leaves = [
+      makeMapFeature({ id: 'leaf-1' }),
+      makeMapFeature({ id: 'leaf-2' }),
+      makeMapFeature({ id: 'leaf-3' }),
+    ]
+
+    mockMap.getZoom = vi.fn(() => 10) // Exactly at clusterMinZoom
+    mockMap.querySourceFeatures = vi.fn(() => [clusterFeature])
+    mockSource.getClusterLeaves = vi.fn().mockResolvedValue(leaves)
+
+    const unfoldedClusterRenderMock = vi.fn()
+    const clusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      unfoldedClusterRender: unfoldedClusterRenderMock,
+      clusterRender: clusterRenderMock,
+      unfoldedClusterMaxLeaves: 7,
+      clusterMinZoom: 10, // Same as current zoom
+      clusterMaxZoom: 17,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // At clusterMinZoom, clusters with <= unfoldedClusterMaxLeaves should unfold
+    expect(unfoldedClusterRenderMock).toHaveBeenCalled()
   })
 })

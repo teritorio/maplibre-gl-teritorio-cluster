@@ -1,10 +1,31 @@
 import { vi } from 'vitest'
 
+/**
+ * Mocked GeoJSONSource for testing cluster operations.
+ * - type: 'geojson'
+ * - getClusterLeaves: async vi.fn() returning empty array by default; configure via mockResolvedValue or mockImplementation.
+ */
+export class MockGeoJSONSource {
+  type = 'geojson' as const
+
+  /**
+   * Returns cluster leaves. Configure via mockResolvedValue or mockImplementation.
+   */
+  getClusterLeaves = vi.fn().mockResolvedValue([])
+}
+
 vi.mock('maplibre-gl', () => ({
   Map: class {
     addLayer = vi.fn()
     addSource = vi.fn()
+    fitBounds = vi.fn()
+    getSource = vi.fn(() => new MockGeoJSONSource())
+    getZoom = vi.fn(() => 10)
+    isSourceLoaded = vi.fn(() => true)
+    off = vi.fn()
     on = vi.fn()
+    querySourceFeatures = vi.fn(() => [])
+    removeLayer = vi.fn()
   },
   LngLat: class {
     constructor(public lng: number, public lat: number) {}
