@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `getFeatureId` option in `TeritorioClusterOptions` to customize how feature IDs are extracted from GeoJSON features
 - Exported `GetFeatureId` type for consumers implementing custom ID extraction
 - Exported `getFeatureIdDefault` function as the default implementation
+- Extended mock infrastructure with `removeLayer`, `getSource`, `getZoom`, `isSourceLoaded`, `querySourceFeatures`, `fitBounds`, `off` methods and `MockGeoJSONSource` class for testing
+- Added `createMockMap` helper factory and feature helpers (`makeFeature`, `makeMapFeature`, `makeClusterFeature`) in `tests/mocks/helpers.ts`
+- Comprehensive test coverage for `deepMerge`, `isClusterFeature`, `clusterRenderDefault`, `markerRenderDefault`, `pinMarkerRenderDefault`
+- Tests for `onAdd`/`onRemove` lifecycle (listener registration, source validation, cleanup)
+- Tests for `renderCustom` integration (cluster folding/unfolding, marker reuse, viewport changes, zoom boundaries)
 
 ### Changed
 
