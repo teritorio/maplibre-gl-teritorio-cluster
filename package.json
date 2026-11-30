@@ -16,14 +16,14 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/maplibre-gl-teritorio-cluster.d.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/maplibre-gl-teritorio-cluster.js",
       "require": "./dist/maplibre-gl-teritorio-cluster.umd.cjs"
     }
   },
   "main": "./dist/maplibre-gl-teritorio-cluster.umd.cjs",
   "module": "./dist/maplibre-gl-teritorio-cluster.js",
-  "types": "./dist/maplibre-gl-teritorio-cluster.d.ts",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist"
   ],
@@ -52,6 +52,7 @@
     "@commitlint/config-conventional": "^21.2.4",
     "@vitest/coverage-v8": "^5.1.0",
     "eslint": "^10.15.0",
+    "jsdom": "^31.0.1",
     "lint-staged": "^17.6.1",
     "maplibre-gl": "^6.19.0",
     "simple-git-hooks": "^2.14.0",
