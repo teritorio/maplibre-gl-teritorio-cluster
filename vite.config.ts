@@ -36,6 +36,9 @@ export default defineConfig(({ command, mode }) => {
       plugins: [
         dts({
           rollupTypes: true,
+          tsconfigPath: './tsconfig.json',
+          include: ['src/**/*.ts'],
+          entryRoot: 'src',
         }),
       ],
     }

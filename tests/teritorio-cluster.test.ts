@@ -1,3 +1,4 @@
+import type { GeoJSONFeature } from 'maplibre-gl'
 import * as maplibre from 'maplibre-gl'
 import { describe, expect, it, vi } from 'vitest'
 import { TeritorioCluster } from '../src/index'
@@ -98,5 +99,172 @@ describe('teritorio cluster class implementation', () => {
     expect(typeof opts.markerRender).toBe('function')
     expect(typeof opts.pinMarkerRender).toBe('function')
     expect(typeof opts.unfoldedClusterRender).toBe('function')
+  })
+})
+
+describe('render methods', () => {
+  it('renderCluster should create element with correct id and call clusterRender callback', () => {
+    const clusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      clusterRender: clusterRenderMock,
+    })
+
+    const props = { cluster: true, point_count: 5, cluster_id: 123 }
+    const element = (teritorioCluster as any).renderCluster('cluster-123', props)
+
+    expect(element).toBeInstanceOf(HTMLDivElement)
+    expect(element.id).toBe('cluster-123')
+    expect(clusterRenderMock).toHaveBeenCalledOnce()
+    expect(clusterRenderMock).toHaveBeenCalledWith(element, props)
+  })
+
+  it('renderUnfoldedCluster should create element with correct class and call unfoldedClusterRender callback', () => {
+    const unfoldedClusterRenderMock = vi.fn()
+    const markerRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      unfoldedClusterRender: unfoldedClusterRenderMock,
+      markerRender: markerRenderMock,
+      markerSize: 24,
+    })
+
+    const leaves = [
+      {
+        id: 'feat-1',
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [0, 0],
+        },
+        properties: {},
+      },
+      {
+        id: 'feat-2',
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [1, 1],
+        },
+        properties: {},
+      },
+    ] as any[]
+
+    const element = (teritorioCluster as any).renderUnfoldedCluster('cluster-456', leaves)
+
+    expect(element).toBeInstanceOf(HTMLDivElement)
+    expect(element.id).toBe('cluster-456')
+    expect(element.classList.contains('teritorio-unfolded-cluster')).toBe(true)
+    expect(unfoldedClusterRenderMock).toHaveBeenCalledOnce()
+    expect(unfoldedClusterRenderMock).toHaveBeenCalledWith(
+      element,
+      leaves,
+      24,
+      expect.any(Function),
+      expect.any(Function),
+    )
+  })
+
+  it('renderMarker should create element with correct id and call markerRender callback', () => {
+    const markerRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      markerRender: markerRenderMock,
+      markerSize: 32,
+    })
+
+    const feature: GeoJSONFeature = {
+      id: 'feat-1',
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: {},
+    }
+
+    const element = (teritorioCluster as any).renderMarker(feature)
+
+    expect(element).toBeInstanceOf(HTMLDivElement)
+    expect(element.id).toBe('feat-1')
+    expect(markerRenderMock).toHaveBeenCalledOnce()
+    expect(markerRenderMock).toHaveBeenCalledWith(element, 32, feature)
+  })
+})
+
+describe('featureClickHandler', () => {
+  it('should dispatch feature-click CustomEvent with selected feature', () => {
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    const feature: GeoJSONFeature = {
+      id: 'feat-click-1',
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: {},
+    }
+
+    const eventListener = vi.fn()
+    teritorioCluster.addEventListener('feature-click', eventListener)
+
+    // Create a real DOM element to serve as currentTarget
+    const targetElement = document.createElement('div')
+    const clickEvent = new MouseEvent('click', { bubbles: true })
+    Object.defineProperty(clickEvent, 'currentTarget', { value: targetElement })
+
+    ;(teritorioCluster as any).featureClickHandler(clickEvent, feature)
+
+    expect(eventListener).toHaveBeenCalledOnce()
+    const customEvent = eventListener.mock.calls[0][0] as CustomEvent
+    expect(customEvent.type).toBe('feature-click')
+    expect(customEvent.detail.selectedFeature).toBe(feature)
+  })
+
+  it('should not dispatch event if feature is already selected', () => {
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    const feature: GeoJSONFeature = {
+      id: 'feat-already-selected',
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: {},
+    }
+
+    // Set the feature as already selected
+    ;(teritorioCluster as any).selectedFeatureId = 'feat-already-selected'
+
+    const eventListener = vi.fn()
+    teritorioCluster.addEventListener('feature-click', eventListener)
+
+    const targetElement = document.createElement('div')
+    const clickEvent = new MouseEvent('click', { bubbles: true })
+    Object.defineProperty(clickEvent, 'currentTarget', { value: targetElement })
+
+    ;(teritorioCluster as any).featureClickHandler(clickEvent, feature)
+
+    expect(eventListener).not.toHaveBeenCalled()
+  })
+
+  it('should not dispatch event if currentTarget is not HTMLElement', () => {
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId')
+    const feature: GeoJSONFeature = {
+      id: 'feat-no-target',
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: {},
+    }
+
+    const eventListener = vi.fn()
+    teritorioCluster.addEventListener('feature-click', eventListener)
+
+    // Event without valid currentTarget
+    const clickEvent = new MouseEvent('click', { bubbles: true })
+
+    ;(teritorioCluster as any).featureClickHandler(clickEvent, feature)
+
+    expect(eventListener).not.toHaveBeenCalled()
   })
 })
