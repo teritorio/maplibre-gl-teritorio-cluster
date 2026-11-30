@@ -51,6 +51,7 @@ describe('teritorio cluster class implementation', () => {
     expect(opts.fitBoundsOptions).toEqual({ padding: 20 })
     expect(opts.initialFeature).toBeUndefined()
     expect(typeof opts.clusterRender).toBe('function')
+    expect(typeof opts.getFeatureId).toBe('function')
     expect(typeof opts.markerRender).toBe('function')
     expect(typeof opts.pinMarkerRender).toBe('function')
     expect(typeof opts.unfoldedClusterRender).toBe('function')
@@ -266,5 +267,66 @@ describe('featureClickHandler', () => {
     ;(teritorioCluster as any).featureClickHandler(clickEvent, feature)
 
     expect(eventListener).not.toHaveBeenCalled()
+  })
+})
+
+describe('getFeatureId option', () => {
+  it('should use custom getFeatureId for marker element id', () => {
+    const markerRenderMock = vi.fn()
+    const customGetFeatureId = vi.fn((feature: GeoJSONFeature) => `custom-${feature.properties.myId}`)
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      markerRender: markerRenderMock,
+      getFeatureId: customGetFeatureId,
+    })
+
+    const feature: GeoJSONFeature = {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: { myId: 'abc123' },
+    }
+
+    const element = (teritorioCluster as any).renderMarker(feature)
+
+    expect(customGetFeatureId).toHaveBeenCalledWith(feature)
+    expect(element.id).toBe('custom-abc123')
+  })
+
+  it('should use custom getFeatureId for feature matching', () => {
+    const customGetFeatureId = (feature: GeoJSONFeature) => {
+      let metadata = feature.properties.metadata
+      if (typeof metadata === 'string') {
+        try {
+          metadata = JSON.parse(metadata)
+        }
+        catch {
+          metadata = undefined
+        }
+      }
+      return (metadata?.id ?? feature.properties?.id ?? feature.id).toString()
+    }
+
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      getFeatureId: customGetFeatureId,
+    })
+
+    // Populate featuresMap with a feature using metadata.id
+    const feature: GeoJSONFeature = {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [0, 0],
+      },
+      properties: {
+        metadata: JSON.stringify({ id: 'vido-123' }),
+      },
+    }
+
+    ;(teritorioCluster as any).featuresMap.set('vido-123', feature)
+
+    const match = (teritorioCluster as any).findFeature('vido-123')
+    expect(match).toBe(feature)
   })
 })

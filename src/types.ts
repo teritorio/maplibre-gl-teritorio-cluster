@@ -8,6 +8,22 @@ import type {
 } from 'maplibre-gl'
 
 /**
+ * Defines a function to extract the unique identifier from a GeoJSON feature.
+ *
+ * @param feature The GeoJSON feature whose ID is to be extracted.
+ * @returns The unique identifier as a string.
+ *
+ * @remarks
+ * This callback allows consumers to customize how feature IDs are resolved.
+ * The default implementation prefers `feature.id` (GeoJSON spec identifier)
+ * when available, then falls back to `properties.id`.
+ *
+ * For cluster features, this callback is not invoked — clusters always use
+ * their `feature.id` assigned by MapLibre's clustering algorithm.
+ */
+export type GetFeatureId = (feature: GeoJSONFeature) => string
+
+/**
  * Defines a function to unfold clusters on the map.
  *
  * @param parent The parent HTML div element to which the cluster content will be appended.
@@ -85,6 +101,7 @@ export type FeatureMatch = FeatureInClusterMatch | GeoJSONFeature
  * @param clusterMinZoom The minimum zoom level at which clusters will be rendered.
  * @param clusterRender Function to render the cluster.
  * @param fitBoundsOptions Options for fitting the map bounds based on the cluster.
+ * @param getFeatureId Function to extract the unique identifier from a feature.
  * @param initialFeature The initial feature to display (optional).
  * @param markerRender Function to render markers for features.
  * @param markerSize Size of the marker to be used.
@@ -97,6 +114,7 @@ export interface TeritorioClusterOptions {
   clusterMinZoom: number
   clusterRender: ClusterRender
   fitBoundsOptions: FitBoundsOptions
+  getFeatureId: GetFeatureId
   initialFeature: MapGeoJSONFeature | undefined
   markerRender: MarkerRender
   markerSize: number

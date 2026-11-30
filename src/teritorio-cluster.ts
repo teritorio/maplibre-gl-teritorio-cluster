@@ -16,7 +16,7 @@ import { featureCollection } from '@turf/helpers'
 import * as maplibre from 'maplibre-gl'
 import { deepMerge } from './utils/deep-merge'
 import { clusterRenderDefault, markerRenderDefault, pinMarkerRenderDefault, unfoldedClusterRenderSmart } from './utils/helpers'
-import { calculatePinMarkerOffset, getFeatureId, isClusterFeature } from './utils/index'
+import { calculatePinMarkerOffset, getFeatureIdDefault, isClusterFeature, resolveFeatureId } from './utils/index'
 
 /**
  * TeritorioCluster is a custom layer interface for MapLibre
@@ -37,6 +37,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
     clusterMinZoom: 0,
     clusterRender: clusterRenderDefault,
     fitBoundsOptions: { padding: 20 },
+    getFeatureId: getFeatureIdDefault,
     initialFeature: undefined,
     markerRender: markerRenderDefault,
     markerSize: 24,
@@ -190,7 +191,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
    * If the feature is not part of the cluster or map, the method will place the pin marker on the given coordinates directly.
    */
   public setSelectedFeature = (feature: GeoJSONFeature): void => {
-    const id = getFeatureId(feature)
+    const id = this.resolveId(feature)
     const match = this.findFeature(id)
 
     if (!match) {
@@ -333,7 +334,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
       if (!isClusterFeature(feature) && feature.geometry.type !== 'Point')
         continue
 
-      const id = getFeatureId(feature)
+      const id = this.resolveId(feature)
       this.featuresMap.set(id, feature)
 
       if (isClusterFeature(feature)) {
@@ -351,7 +352,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
       const coords = feature.geometry.type === 'Point'
         ? new maplibre.LngLat(feature.geometry.coordinates[0], feature.geometry.coordinates[1])
         : undefined
-      const id = getFeatureId(feature)
+      const id = this.resolveId(feature)
 
       if (!coords)
         return
@@ -405,7 +406,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
 
           // If a selection was deferred because the cluster wasn't rendered yet, apply it now
           if (this.pendingSelectedFeature) {
-            const pendingId = getFeatureId(this.pendingSelectedFeature)
+            const pendingId = this.resolveId(this.pendingSelectedFeature)
             if (this.isFeatureInCluster(id, pendingId)) {
               this.selectedFeatureId = pendingId
               this.renderPinMarkerInCluster(element, coords)
@@ -415,8 +416,8 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
 
           // If initialFeature is part of this new cluster
           // We position the Pin marker on it
-          if (this.opts.initialFeature && this.isFeatureInCluster(id, getFeatureId(this.opts.initialFeature))) {
-            this.selectedFeatureId = getFeatureId(this.opts.initialFeature)
+          if (this.opts.initialFeature && this.isFeatureInCluster(id, this.resolveId(this.opts.initialFeature))) {
+            this.selectedFeatureId = this.resolveId(this.opts.initialFeature)
             this.renderPinMarkerInCluster(element, coords)
             this.opts.initialFeature = undefined
           }
@@ -437,7 +438,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
 
           // If initialFeature is this new marker
           // We position the Pin marker on it
-          if (this.opts.initialFeature && (getFeatureId(this.opts.initialFeature) === id)) {
+          if (this.opts.initialFeature && (this.resolveId(this.opts.initialFeature) === id)) {
             this.selectedFeatureId = id
             this.renderPinMarker(coords)
             this.opts.initialFeature = undefined
@@ -455,7 +456,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
     }
 
     if (this.opts.initialFeature && !this.selectedFeatureId && !this.pinMarker) {
-      const id = getFeatureId(this.opts.initialFeature)
+      const id = this.resolveId(this.opts.initialFeature)
       const coords = this.opts.initialFeature.geometry.type === 'Point'
         ? new maplibre.LngLat(this.opts.initialFeature.geometry.coordinates[0], this.opts.initialFeature.geometry.coordinates[1])
         : undefined
@@ -573,7 +574,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
       return false
     }
 
-    return this.clusterLeaves.get(clusterId)!.findIndex(feature => getFeatureId(feature) === featureId) > -1
+    return this.clusterLeaves.get(clusterId)!.findIndex(feature => this.resolveId(feature) === featureId) > -1
   }
 
   /**
@@ -620,7 +621,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
    */
   private renderMarker = (feature: GeoJSONFeature): HTMLDivElement => {
     const element = document.createElement('div')
-    element.id = getFeatureId(feature)
+    element.id = this.resolveId(feature)
 
     this.opts.markerRender(element, this.opts.markerSize, feature)
 
@@ -659,7 +660,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
     const iterator = this.clusterLeaves.entries()
 
     for (const [key, value] of iterator) {
-      const match = value.find(feature => getFeatureId(feature) === id)
+      const match = value.find(feature => this.resolveId(feature) === id)
 
       if (match) {
         return { clusterId: key, feature: match }
@@ -682,7 +683,7 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
   private featureClickHandler = (event: Event, feature: GeoJSONFeature): void => {
     event.stopPropagation()
 
-    if (!(event.currentTarget instanceof HTMLElement) || this.selectedFeatureId === getFeatureId(feature))
+    if (!(event.currentTarget instanceof HTMLElement) || this.selectedFeatureId === this.resolveId(feature))
       return
 
     this.setSelectedFeature(feature)
@@ -791,5 +792,19 @@ export class TeritorioCluster extends EventTarget implements CustomLayerInterfac
       throw new Error(`Source ${this.sourceId} is not a GeoJSON.`)
 
     this.source = source as GeoJSONSource
+  }
+
+  /**
+   * Resolves the unique identifier for a feature.
+   *
+   * For cluster features, returns the `feature.id` assigned by MapLibre's clustering algorithm.
+   * For non-cluster features, delegates to the configured `getFeatureId` callback.
+   *
+   * @param feature The GeoJSON feature whose ID is to be retrieved.
+   *
+   * @returns The `id` of the feature as a string.
+   */
+  private resolveId = (feature: GeoJSONFeature): string => {
+    return resolveFeatureId(feature, this.opts.getFeatureId)
   }
 }
