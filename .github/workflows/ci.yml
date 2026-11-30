@@ -55,6 +55,15 @@ jobs:
       - name: Checkout Repository 📥
         uses: actions/checkout@v4
 
+      - name: Cache Dependencies 📦
+        uses: actions/cache@v4
+        id: cache-dependencies
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
       - name: Setup Node.js Environment ⚙️
         uses: ./.github/actions/setup
         with:
@@ -62,6 +71,7 @@ jobs:
 
       - name: Install Dependencies 🛠️
         run: yarn install --immutable
+        if: steps.cache-dependencies.outputs.cache-hit != 'true'
 
       - name: Run Tests 🧪
         run: yarn test
@@ -81,6 +91,15 @@ jobs:
       - name: Checkout Repository 📥
         uses: actions/checkout@v4
 
+      - name: Cache Dependencies 📦
+        uses: actions/cache@v4
+        id: cache-dependencies
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('**/yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
       - name: Setup Node.js Environment ⚙️
         uses: ./.github/actions/setup
         with:
@@ -88,6 +107,7 @@ jobs:
 
       - name: Install Dependencies 🛠️
         run: yarn install --immutable
+        if: steps.cache-dependencies.outputs.cache-hit != 'true'
 
       - name: Build Static Content 🏗️
         run: yarn build:demo # Build the static site with Vite
