@@ -1214,7 +1214,7 @@ __metadata:
     vite-plugin-dts: "npm:^5.1.2"
     vitest: "npm:^5.1.0"
   peerDependencies:
-    maplibre-gl: ^5.4.0
+    maplibre-gl: ^5.4.0 || ^6.0.0
   languageName: unknown
   linkType: soft
 
