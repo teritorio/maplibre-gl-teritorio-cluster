@@ -31,6 +31,11 @@ vi.mock('maplibre-gl', () => ({
     constructor(public lng: number, public lat: number) {}
   },
   Marker: class {
+    _options: Record<string, unknown>
+    constructor(options?: Record<string, unknown>) {
+      this._options = options ?? {}
+    }
+
     setLngLat = vi.fn().mockReturnThis()
     setOffset = vi.fn().mockReturnThis()
     addTo = vi.fn().mockReturnThis()
