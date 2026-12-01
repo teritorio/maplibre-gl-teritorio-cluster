@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests for `onAdd`/`onRemove` lifecycle (listener registration, source validation, cleanup)
 - Tests for `renderCustom` integration (cluster folding/unfolding, marker reuse, viewport changes, zoom boundaries)
 
+### Fixed
+
+- Re-render clusters during zoom animation via throttled zoom listener to avoid stale markers at intermediate zoom levels
+
 ### Changed
 
 - **BREAKING**: The default `getFeatureId` implementation no longer parses `properties.metadata` as JSON

@@ -103,7 +103,7 @@ function clusterRender(element, props) {
 }
 
 // Create whatever HTML element you want as individual Marker
-function markerRender(element, feature, markerSize) {
+function markerRender(element, markerSize, feature) {
   element.textContent = feature.properties.mag
 
   Object.assign(element.style, {
@@ -171,14 +171,15 @@ const clusterLayer = new TeritorioCluster(id, sourceId, options)
 |----------------------------|-------------------------------|------------------------------|-----------------------------------------------------------------------------------------------------|
 | `clusterMaxZoom`           | `number`                      | `17`                         | Maximum zoom level where clusters are visible.                                                      |
 | `clusterMinZoom`           | `number`                      | `0`                          | Minimum zoom level where clustering starts.                                                         |
-| `clusterRender`            | `(feature) => HTMLElement`    | `clusterRenderDefault`       | Custom function to render cluster.                                                                  |
-| `markerRender`             | `(feature) => HTMLElement`    | `markerRenderDefault`        | Custom function to render individual markers.                                                       |
-| `markerSize`               | `number`                      | `24`                         | Pixel size of rendered markers.                                                                     |
-| `unfoldedClusterRender`    | `(features) => HTMLElement[]` | `unfoldedClusterRenderSmart` | Custom function to render unfolded cluster.                                                         |
-| `unfoldedClusterMaxLeaves` | `number`                      | `7`                          | Maximum number of features to show when a cluster is unfolded.                                      |
-| `fitBoundsOptions`         | `mapboxgl.FitBoundsOptions`   | `{ padding: 20 }`            | Options for [fitBounds](https://maplibre.org/maplibre-gl-js/docs/API/classes/Map/#fitbounds) method |
-| `initialFeature`           | `GeoJSONFeature \ undefined`  | `undefined`                  | Feature to auto-select on load.                                                                     |
-| `pinMarkerRender`          | `(feature) => HTMLElement`    | `pinMarkerRenderDefault`     | Custom renderer for the pinned marker.                                                              |
+| `clusterRender`            | `(element: HTMLDivElement, props: MapGeoJSONFeature['properties']) => void`                                                                                                                                                 | `clusterRenderDefault`       | Custom function to render cluster.                                                                  |
+| `markerRender`             | `(element: HTMLDivElement, markerSize: number, feature?: GeoJSONFeature) => void`                                                                                                                                           | `markerRenderDefault`        | Custom function to render individual markers.                                                       |
+| `markerSize`               | `number`                                                                                                                                                                                                                    | `24`                         | Pixel size of rendered markers.                                                                     |
+| `unfoldedClusterRender`    | `(parent: HTMLDivElement, items: MapGeoJSONFeature[], markerSize: number, renderMarker: (feature: MapGeoJSONFeature) => HTMLDivElement, clickHandler: (event: Event, feature: MapGeoJSONFeature) => void) => void`          | `unfoldedClusterRenderSmart` | Custom function to render unfolded cluster.                                                         |
+| `unfoldedClusterMaxLeaves` | `number`                                                                                                                                                                                                                    | `7`                          | Maximum number of features to show when a cluster is unfolded.                                      |
+| `fitBoundsOptions`         | `FitBoundsOptions`                                                                                                                                                                                                          | `{ padding: 20 }`            | Options for [fitBounds](https://maplibre.org/maplibre-gl-js/docs/API/classes/Map/#fitbounds) method |
+| `getFeatureId`             | `(feature: GeoJSONFeature) => string`                                                                                                                                                                                       | `getFeatureIdDefault`        | Custom function to extract the unique ID from a GeoJSON feature. Defaults to `getFeatureIdDefault` which resolves `feature.id` then `properties.id`. Override when your features use a different ID convention (e.g. `properties.metadata.id`). |
+| `initialFeature`           | `MapGeoJSONFeature \| undefined`                                                                                                                                                                                            | `undefined`                  | Feature to auto-select on load.                                                                     |
+| `pinMarkerRender`          | `(coords: LngLatLike, offset: Point) => Marker`                                                                                                                                                                             | `pinMarkerRenderDefault`     | Custom renderer for the pinned marker.                                                              |
 
 ##### unfoldedClusterRender
 The following rendering function are at your disposal:
@@ -202,6 +203,15 @@ clusterLayer.addEventListener('feature-click', (event) => {
   console.info('Selected feature:', event.detail.selectedFeature)
 })
 ```
+
+## Methods
+
+| Method                                       | Description                                                                                                              |
+|----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| `setBoundsOptions(options: FitBoundsOptions)` | Updates the fit bounds options used when clicking on a cluster.                                                         |
+| `setSelectedFeature(feature: GeoJSONFeature)` | Selects a feature and places a pin marker at its coordinates. Dispatches a `feature-click` CustomEvent.                 |
+| `resetSelectedFeature()`                      | Removes the current pin marker and clears the selection.                                                                |
+
 ## Run Locally
 
 Clone the project
@@ -232,7 +242,7 @@ yarn dev
 
 This library requires the following peer dependencies to be installed in your project:
 
-- [maplibre-gl-js](https://github.com/maplibre/maplibre-gl-js) >= v5.4.0
+- [maplibre-gl-js](https://github.com/maplibre/maplibre-gl-js) ^5.4.0 || ^6.0.0
 
 ## Contributing
 
