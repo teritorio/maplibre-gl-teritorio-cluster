@@ -45,5 +45,9 @@ export default defineConfig(({ command, mode }) => {
   }
 
   // Local Development config
-  return {}
+  return {
+    optimizeDeps: {
+      exclude: ['maplibre-gl'],
+    },
+  }
 })
