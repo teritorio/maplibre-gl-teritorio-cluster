@@ -547,6 +547,36 @@ describe('renderCustom integration', () => {
     expect(clusterRenderMock).not.toHaveBeenCalled()
   })
 
+  it('should render cluster element at clusterMaxZoom - 1 when leaves > unfoldedClusterMaxLeaves', async () => {
+    const clusterFeature = makeClusterFeature(1, 100) // Many leaves
+    const leaves = Array.from({ length: 100 }, (_, i) => makeMapFeature({ id: `leaf-${i}` }))
+
+    mockMap.getZoom = vi.fn(() => 16) // One below clusterMaxZoom
+    mockMap.querySourceFeatures = vi.fn(() => [clusterFeature])
+    mockSource.getClusterLeaves = vi.fn().mockResolvedValue(leaves)
+
+    const unfoldedClusterRenderMock = vi.fn()
+    const clusterRenderMock = vi.fn()
+    const teritorioCluster = new TeritorioCluster('layerId', 'sourceId', {
+      unfoldedClusterRender: unfoldedClusterRenderMock,
+      clusterRender: clusterRenderMock,
+      unfoldedClusterMaxLeaves: 7,
+      clusterMinZoom: 0,
+      clusterMaxZoom: 17,
+    })
+
+    teritorioCluster.onAdd(mockMap as unknown as MapGL)
+
+    const onSourceData = (teritorioCluster as any).onSourceData
+    await onSourceData({ isSourceLoaded: true, sourceId: 'sourceId', sourceDataType: 'content' })
+
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // Below clusterMaxZoom with many leaves → collapsed cluster
+    expect(clusterRenderMock).toHaveBeenCalled()
+    expect(unfoldedClusterRenderMock).not.toHaveBeenCalled()
+  })
+
   it('should reuse existing markers on re-render (no duplicate creation)', async () => {
     const feature = makeMapFeature({ id: 'feat-1' })
     mockMap.querySourceFeatures = vi.fn(() => [feature])

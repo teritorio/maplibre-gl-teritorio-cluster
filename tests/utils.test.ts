@@ -454,8 +454,7 @@ describe('pinMarkerRenderDefault', () => {
     const marker = pinMarkerRenderDefault(coords, offset)
 
     expect(marker).toBeInstanceOf(maplibre.Marker)
-    // The Marker is configured with anchor: 'bottom'
-    // We can verify setLngLat was called
+    expect((marker as any)._options.anchor).toBe('bottom')
     expect(marker.setLngLat).toHaveBeenCalledWith(coords)
   })
 
